@@ -49,6 +49,7 @@
     advanced/hgq
     advanced/da
     advanced/precision
+    advanced/mxfp
     advanced/fifo_depth
     advanced/extension
     advanced/model_optimization

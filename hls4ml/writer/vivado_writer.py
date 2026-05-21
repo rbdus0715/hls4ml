@@ -370,20 +370,24 @@ class VivadoWriter(Writer):
             if '// hls-fpga-machine-learning insert headers' in line:
                 uses_stdfloat = False
                 uses_apfloat = False
+                uses_mxfp = False
                 for layer in model.get_layers():
                     layer_precision = layer.get_layer_precision()
                     for type_var in layer_precision.values():
                         cpp = type_var.definition_cpp()
                         if 'std::' in cpp:
                             uses_stdfloat = True
-                            break
                         if 'ap_float' in cpp:
                             uses_apfloat = True
-                            break
+                        if 'nnet::mxfp' in cpp or 'mxfp<' in cpp:
+                            uses_mxfp = True
+                newline = line
                 if uses_stdfloat:
-                    newline = line + '#include <stdfloat>\n'
+                    newline += '#include <stdfloat>\n'
                 if uses_apfloat:
-                    newline = line + '#include "ap_float.h"\n'
+                    newline += '#include "ap_float.h"\n'
+                if uses_mxfp:
+                    newline += '#include "nnet_utils/nnet_mxfp.h"\n'
 
             elif '// hls-fpga-machine-learning insert layer-precision' in line:
                 newline = line

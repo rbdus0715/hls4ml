@@ -10,6 +10,7 @@ from hls4ml.model.types import (
     ExponentPrecisionType,
     FixedPrecisionType,
     IntegerPrecisionType,
+    MxfpPrecisionType,
     RoundingMode,
     SaturationMode,
     Serializable,
@@ -176,6 +177,42 @@ class QKerasBinaryQuantizer(Quantizer):
     def serialize_state(self):
         state = {'config': self.qkeras_config, 'xnor': True if self.bits == 1 else False}
         return state
+
+
+class MxfpQuantizer(Quantizer):
+    """Block microscaling quantizer producing :class:`~hls4ml.model.types.MxfpPrecisionType` weights."""
+
+    def __init__(self, exp_bits=4, mant_bits=3, block_size=32, rounding_mode='RNE'):
+        hls_type = MxfpPrecisionType(
+            exp_bits=exp_bits,
+            mant_bits=mant_bits,
+            block_size=block_size,
+            rounding_mode=rounding_mode,
+        )
+        super().__init__(hls_type.width, hls_type)
+
+    def __call__(self, data):
+        from hls4ml.utils.mxfp_utils import quantize_to_mxfp
+
+        return quantize_to_mxfp(np.asarray(data, dtype=np.float64), self.hls_type)
+
+    def serialize_state(self):
+        p = self.hls_type
+        return {
+            'exp_bits': p.exp_bits,
+            'mant_bits': p.mant_bits,
+            'block_size': p.block_size,
+            'rounding_mode': str(p.rounding_mode),
+        }
+
+    @classmethod
+    def deserialize(cls, state):
+        return cls(
+            exp_bits=state['exp_bits'],
+            mant_bits=state['mant_bits'],
+            block_size=state['block_size'],
+            rounding_mode=state['rounding_mode'],
+        )
 
 
 class QKerasPO2Quantizer(Quantizer):

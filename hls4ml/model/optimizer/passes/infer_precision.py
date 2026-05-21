@@ -8,6 +8,7 @@ from hls4ml.model.optimizer.passes.bit_exact import minimal_kif
 from hls4ml.model.types import (
     FixedPrecisionType,
     IntegerPrecisionType,
+    MxfpPrecisionType,
     PrecisionType,
     RoundingMode,
     SaturationMode,
@@ -15,6 +16,7 @@ from hls4ml.model.types import (
 )
 
 # TODO:  The code assumes everything is Fixed or Integer precision. Need to add checks
+# MxfpPrecisionType is not supported for 'auto' inference; use explicit mxfp<...> strings.
 
 
 class InferPrecisionTypes(ConfigurableOptimizerPass):
@@ -109,6 +111,8 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
     def _all_supported_types(self, types: Iterable[PrecisionType]):
         """Are all the types supported for inference--currently Integer or Fixed"""
         for tp in types:
+            if isinstance(tp, MxfpPrecisionType):
+                return False
             if not isinstance(tp, (IntegerPrecisionType, FixedPrecisionType)):
                 return False
         return True
@@ -116,6 +120,11 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
     def _infer_default_type(self, node, type_name):
         model_config = node.model.config
         default_precision = model_config.backend.convert_precision_string(model_config.model_precision['default'])
+        if isinstance(default_precision, MxfpPrecisionType):
+            raise ValueError(
+                f"Cannot infer precision '{type_name}' with Model default mxfp type. "
+                'Set explicit mxfp<...> per layer in HLSConfig LayerName, not auto/default.'
+            )
         # No need to change the name of the NamedType since we use the default precision
         node.types[type_name].precision = default_precision
         weight_name = type_name.removesuffix('_t')

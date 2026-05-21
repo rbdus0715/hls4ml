@@ -42,6 +42,7 @@ from hls4ml.model.types import (
     FixedPrecisionType,
     FloatPrecisionType,
     IntegerPrecisionType,
+    MxfpPrecisionType,
     PrecisionType,
     RoundingMode,
     SaturationMode,
@@ -364,6 +365,9 @@ class FPGABackend(Backend):
         if precision.lower() == 'auto':
             return cls._convert_auto_type(precision)
 
+        if precision.startswith('mxfp'):
+            return cls._convert_mxfp_type(precision)
+
         if precision in ['float', 'double', 'half', 'bfloat16'] or precision.startswith(
             ('ap_float', 'ac_std_float', 'std_float')
         ):
@@ -493,6 +497,41 @@ class FPGABackend(Backend):
         """
         return UnspecifiedPrecisionType()
 
+    @classmethod
+    def _convert_mxfp_type(cls, precision):
+        """
+        Convert a precision string (e.g. "mxfp<4,3,32,RCEIL>") to MxfpPrecisionType.
+        """
+        match = re.match(r'mxfp\s*<\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*(\w+))?\s*>', precision, re.IGNORECASE)
+        if not match:
+            raise ValueError(f'Invalid mxfp precision format: {precision}')
+        exp_bits = int(match.group(1))
+        mant_bits = int(match.group(2))
+        block_size = int(match.group(3))
+        round_mode = match.group(4)
+        return MxfpPrecisionType(
+            exp_bits=exp_bits,
+            mant_bits=mant_bits,
+            block_size=block_size,
+            rounding_mode=round_mode,
+        )
+
+    @staticmethod
+    def suggested_mxfp_accum_type(weight_T, data_T, margin_bits=2):
+        """Return an ``ap_fixed``-style string for accum when weight uses MX."""
+        from hls4ml.model.types import FixedPrecisionType, MxfpPrecisionType
+
+        if not isinstance(weight_T, MxfpPrecisionType):
+            raise TypeError('suggested_mxfp_accum_type requires MxfpPrecisionType weight')
+        if isinstance(data_T, FixedPrecisionType):
+            data_w, data_i = data_T.width, data_T.integer
+        else:
+            data_w = getattr(data_T, 'width', 16)
+            data_i = getattr(data_T, 'integer', 6)
+        total_w = weight_T.width * 2 + data_w + margin_bits
+        total_i = weight_T.integer + data_i + margin_bits
+        return f'fixed<{total_w},{total_i}>'
+
     def product_type(self, data_T, weight_T):
         """
         Helper function to determine which product implementation to use during inference
@@ -500,8 +539,14 @@ class FPGABackend(Backend):
         assert not isinstance(data_T, ExponentPrecisionType), (
             "Only ExponentPrecisionType (aka 'power of 2') weights are currently supported, not data."
         )
+        if isinstance(data_T, MxfpPrecisionType):
+            raise ValueError(
+                'MxfpPrecisionType is only supported for weights, not activations/data.'
+            )
         product = 'mult'
-        if isinstance(weight_T, ExponentPrecisionType):
+        if isinstance(weight_T, MxfpPrecisionType):
+            product = 'mxfp_mult'
+        elif isinstance(weight_T, ExponentPrecisionType):
             product = 'weight_exponential'
         else:
             # if binary

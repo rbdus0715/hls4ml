@@ -4,6 +4,7 @@
 #include "ac_channel.h"
 #include "nnet_common.h"
 #include "nnet_helpers.h"
+#include "nnet_mxfp.h"
 #include <iostream>
 #include <math.h>
 
@@ -95,6 +96,13 @@ template <class x_T, class w_T> class weight_exponential : public Product {
         r_T y = static_cast<r_T>(a) << w.weight;
         // negate or not depending on weight sign
         return w.sign == 1 ? y : static_cast<r_T>(-y);
+    }
+};
+
+template <class x_T, class w_T> class mxfp_mult : public Product {
+  public:
+    static auto product(x_T a, w_T w) -> decltype(a * w.decoded()) {
+        return a * w.decoded();
     }
 };
 

@@ -25,6 +25,7 @@ from hls4ml.model.types import (
     ExponentType,
     FixedPrecisionType,
     IntegerPrecisionType,
+    MxfpPrecisionType,
     NamedType,
     PackedType,
     XnorPrecisionType,
@@ -39,6 +40,14 @@ class ACExponentPrecisionDefinition(PrecisionDefinition):
         return typestring
 
 
+class ACMxfpPrecisionDefinition(PrecisionDefinition):
+    def definition_cpp(self):
+        return (
+            f'nnet::mxfp<{self.exp_bits}, {self.mant_bits}, {self.block_size}, '
+            f'nnet::{self.rounding_mode}>'
+        )
+
+
 class OneAPIACTypeConverter(FPGAPrecisionConverter):
     def __init__(self):
         super().__init__(
@@ -49,6 +58,7 @@ class OneAPIACTypeConverter(FPGAPrecisionConverter):
                 StandardFloatPrecisionType: ACStandardFloatPrecisionDefinition,
                 ExponentPrecisionType: ACExponentPrecisionDefinition,
                 XnorPrecisionType: ACIntegerPrecisionDefinition,
+                MxfpPrecisionType: ACMxfpPrecisionDefinition,
             },
             prefix='AC',
         )

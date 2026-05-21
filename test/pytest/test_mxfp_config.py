@@ -48,3 +48,7 @@ def test_mxfp_layername_config(test_case_id, model, backend):
     defines = defines_path.read_text()
     assert 'nnet_utils/nnet_mxfp.h' in defines
     assert 'nnet::mxfp<4, 3, 32, nnet::RCEIL>' in defines
+
+    w2 = Path(output_dir) / 'firmware' / 'weights' / 'w2.h'
+    w2_text = w2.read_text()
+    assert '{' in w2_text and '}' in w2_text

@@ -1,0 +1,16 @@
+# Conda environment for running hls4ml pytest (mxfp and general unit tests).
+#
+# Create:
+#   conda env create -f environment.yml
+# Activate:
+#   conda activate hls4ml-test
+#
+# Then install this repo (editable) with test extras:
+#   pip install -e ".[testing,testing-keras2]"
+
+name: hls4ml-test
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip

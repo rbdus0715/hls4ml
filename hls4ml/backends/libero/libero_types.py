@@ -5,6 +5,7 @@ from hls4ml.backends.fpga.fpga_types import (
     FPGAPrecisionConverter,
     InplaceStreamVariableConverter,
     IntegerPrecisionType,
+    MxfpPrecisionType,
     PrecisionDefinition,
     StreamVariableConverter,
     VariableDefinition,
@@ -137,6 +138,14 @@ class LAPFixedPrecisionDefinition(PrecisionDefinition):
         return typestring
 
 
+class LAPMxfpPrecisionDefinition(PrecisionDefinition):
+    def definition_cpp(self):
+        return (
+            f'nnet::mxfp<{self.exp_bits}, {self.mant_bits}, {self.block_size}, '
+            f'nnet::{self.rounding_mode}>'
+        )
+
+
 class LAPTypeConverter(FPGAPrecisionConverter):
     def __init__(self):
         super().__init__(
@@ -145,6 +154,7 @@ class LAPTypeConverter(FPGAPrecisionConverter):
                 IntegerPrecisionType: LAPIntegerPrecisionDefinition,
                 ExponentPrecisionType: LAPIntegerPrecisionDefinition,
                 XnorPrecisionType: LAPIntegerPrecisionDefinition,
+                MxfpPrecisionType: LAPMxfpPrecisionDefinition,
             },
             prefix='LAP',
         )

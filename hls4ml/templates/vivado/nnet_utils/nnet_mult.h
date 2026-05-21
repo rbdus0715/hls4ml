@@ -4,6 +4,7 @@
 #include "hls_stream.h"
 #include "nnet_common.h"
 #include "nnet_helpers.h"
+#include "nnet_mxfp.h"
 #include <iostream>
 #include <math.h>
 
@@ -86,6 +87,15 @@ template <class x_T, class w_T> class weight_exponential : public Product {
 
         // Negate or not depending on weight sign
         return w.sign == 1 ? y : static_cast<r_T>(-y);
+    }
+};
+
+template <class x_T, class w_T> class mxfp_mult : public Product {
+  public:
+    static auto product(x_T a, w_T w) -> decltype(a * w.decoded()) {
+        // Microscaling weight: apply block shared exponent then multiply
+        #pragma HLS INLINE
+        return a * w.decoded();
     }
 };
 

@@ -169,7 +169,7 @@ For Vivado backend the options are:
   * **Strategy**\ : Optimization strategy on FPGA, either "Latency", "Resource", "distributed_arithmetic" (or "da"), or "Unrolled". If none is supplied then hl4ml uses "Latency" as default. Note that a reuse factor must be 1 if using "distributed_arithmetic", and should be larger than 1 when using "resource" or "unrolled" strategy.
   * **PipelineStyle**\ : Set the top level pipeline style. Valid options are "auto", "pipeline" and "dataflow". If unspecified, it defaults to "auto".
   * **PipelineInterval**\ : Optionally override the desired initiation interval of the design. Only valid in combination with "pipeline" style. If unspecified, it is left to the compiler to decide, ideally matching the largest reuse factor of the network.
-  * **Precision**\ : this defines the precision of your inputs, outputs, weights and biases. It is denoted by ``fixed<X,Y>``\ , where ``Y`` is the number of bits representing the signed number above the binary point (i.e. the integer part), and ``X`` is the total number of bits. Additionally, integers in the type (\ ``int<N>``\ , where ``N`` is a bit-size from 1 to 1024) can also be used. The format follows ``ap_fixed`` and ``ap_int`` conventions. You have a chance to further configure this more finely with per-layer configuration described below. In the per-layer configuration (but not globally) one can also use ``'auto'`` precision.
+  * **Precision**\ : this defines the precision of your inputs, outputs, weights and biases. It is denoted by ``fixed<X,Y>``\ , where ``Y`` is the number of bits representing the signed number above the binary point (i.e. the integer part), and ``X`` is the total number of bits. Additionally, integers in the type (\ ``int<N>``\ , where ``N`` is a bit-size from 1 to 1024) can also be used. The format follows ``ap_fixed`` and ``ap_int`` conventions. OCP Microscaling (MX) block floating-point types are supported via ``mxfp<E,M,B[,ROUND]>``\ , e.g. ``mxfp<4,3,32,RCEIL>`` for E4M3 elements with block size 32 and ``RCEIL`` block-scale rounding (``RNE`` is used if ``ROUND`` is omitted). MX types are intended for weights; use explicit per-layer precision (not global ``auto``). See :doc:`../advanced/mxfp` for details. You have a chance to further configure this more finely with per-layer configuration described below. In the per-layer configuration (but not globally) one can also use ``'auto'`` precision for fixed/integer types.
 
 2.2 Per-Layer Configuration
 ---------------------------
@@ -215,6 +215,10 @@ A specific layer can be targeted like this:
              weight: fixed<14,2>
              bias: fixed<14,4>
              result: fixed<16,6>
+         linear:
+           Precision:
+             weight: mxfp<4,3,32,RCEIL>
+             result: mxfp<4,3,32,RCEIL>
            ReuseFactor: 12
            Strategy: Resource
 

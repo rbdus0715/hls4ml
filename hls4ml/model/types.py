@@ -84,6 +84,22 @@ class SaturationMode(Enum):
         return cls[mode]
 
 
+class MxRoundingMode(Enum):
+    """Rounding modes for OCP Microscaling (MX) block-scale quantization."""
+
+    RCEIL = 1
+    RFLOOR = 2
+    RNE = 3
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def from_string(cls, mode):
+        mode = mode.strip().upper()
+        return cls[mode]
+
+
 class PrecisionType(Serializable):
     """
     Base class representing a precision type of specified width.
@@ -301,6 +317,91 @@ class ExponentPrecisionType(PrecisionType):
     def __str__(self):
         typestring = '{signed}int<{width}>'.format(signed='u' if not self.signed else '', width=self.width)
         return typestring
+
+
+class MxfpPrecisionType(PrecisionType):
+    """OCP Microscaling (MX) floating-point precision type.
+
+    Each element uses ``exp_bits`` exponent and ``mant_bits`` mantissa (plus sign).
+    ``block_size`` elements share one block scale exponent. ``rounding_mode`` controls
+    block-scale quantization (e.g. ``RCEIL``).
+
+    Args:
+        exp_bits (int): Exponent bits per element (e.g. 4 for E4M3).
+        mant_bits (int): Mantissa bits per element (e.g. 3 for E4M3).
+        block_size (int): Microscaling block size (e.g. 32).
+        rounding_mode (MxRoundingMode or str, optional): Block rounding. Defaults to ``RNE``.
+    """
+
+    def __init__(self, exp_bits=4, mant_bits=3, block_size=32, rounding_mode=None):
+        width = 1 + exp_bits + mant_bits
+        super().__init__(width=width, signed=True)
+        self.exp_bits = exp_bits
+        self.mant_bits = mant_bits
+        self.block_size = block_size
+        self.rounding_mode = rounding_mode
+
+    @property
+    def rounding_mode(self):
+        return self._rounding_mode
+
+    @rounding_mode.setter
+    def rounding_mode(self, mode):
+        if mode is None:
+            self._rounding_mode = MxRoundingMode.RNE
+        elif isinstance(mode, str):
+            self._rounding_mode = MxRoundingMode.from_string(mode)
+        else:
+            self._rounding_mode = mode
+
+    @property
+    def integer(self):
+        return 2
+
+    @property
+    def fractional(self):
+        return self.width - self.integer
+
+    def __str__(self):
+        return (
+            f'mxfp<{self.exp_bits},{self.mant_bits},{self.block_size},{self.rounding_mode}>'
+        )
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, MxfpPrecisionType):
+            return (
+                super().__eq__(other)
+                and self.exp_bits == other.exp_bits
+                and self.mant_bits == other.mant_bits
+                and self.block_size == other.block_size
+                and self.rounding_mode == other.rounding_mode
+            )
+        return False
+
+    def __hash__(self) -> int:
+        return super().__hash__() ^ hash(
+            (self.exp_bits, self.mant_bits, self.block_size, self.rounding_mode)
+        )
+
+    def serialize_state(self):
+        return {
+            'exp_bits': self.exp_bits,
+            'mant_bits': self.mant_bits,
+            'block_size': self.block_size,
+            'rounding_mode': str(self.rounding_mode),
+        }
+
+    @classmethod
+    def deserialize(cls, state):
+        rm = state.get('rounding_mode')
+        if isinstance(rm, str):
+            rm = MxRoundingMode.from_string(rm)
+        return cls(
+            exp_bits=state['exp_bits'],
+            mant_bits=state['mant_bits'],
+            block_size=state['block_size'],
+            rounding_mode=rm,
+        )
 
 
 class FloatPrecisionType(PrecisionType):
@@ -704,16 +805,31 @@ class WeightVariable(Variable):
         self.quantizer = quantizer
 
     def __iter__(self):
+        if isinstance(self.type.precision, MxfpPrecisionType):
+            self._mxfp_iter = 0
+            self._mxfp_packed = getattr(self.type.precision, '_mxfp_packed', None)
+            if self._mxfp_packed is None:
+                from hls4ml.utils.mxfp_utils import pack_mxfp_array
+
+                _, self._mxfp_packed = pack_mxfp_array(self.data, self.type.precision)
+            return self
         self._iterator = np.nditer(self.data, order='C')
         return self
 
     def __next__(self):
+        if isinstance(self.type.precision, MxfpPrecisionType):
+            if self._mxfp_iter < len(self._mxfp_packed):
+                from hls4ml.utils.mxfp_utils import mxfp_cpp_initializer
+
+                elem = self._mxfp_packed[self._mxfp_iter]
+                self._mxfp_iter += 1
+                return mxfp_cpp_initializer(elem)
+            raise StopIteration
         if not self._iterator.finished:
             value = self._iterator[0]
             self._iterator.iternext()
             return self.precision_fmt.format(value)
-        else:
-            raise StopIteration
+        raise StopIteration
 
     next = __next__
 
@@ -728,6 +844,11 @@ class WeightVariable(Variable):
             self.precision_fmt = f'{{:.{decimal_spaces}f}}'
         elif isinstance(new_precision, (FloatPrecisionType, StandardFloatPrecisionType)):
             self.precision_fmt = '{:.16f}'  # Not ideal, but should be enough for most cases
+        elif isinstance(new_precision, MxfpPrecisionType):
+            from hls4ml.utils.mxfp_utils import quantize_weights_for_precision
+
+            self.data = quantize_weights_for_precision(self.data, new_precision)
+            self._mxfp_packed = getattr(new_precision, '_mxfp_packed', None)
         else:
             raise RuntimeError(f'Unexpected new precision type: {new_precision}')
 

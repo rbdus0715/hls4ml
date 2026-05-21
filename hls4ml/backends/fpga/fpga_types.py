@@ -7,6 +7,7 @@ from hls4ml.model.types import (
     FixedPrecisionType,
     FloatPrecisionType,
     IntegerPrecisionType,
+    MxfpPrecisionType,
     NamedType,
     PackedType,
     StandardFloatPrecisionType,
@@ -70,6 +71,14 @@ class APStandardFloatPrecisionDefinition(PrecisionDefinition):
         elif typestring == 'bfloat16':
             typestring = 'std::bfloat16_t'
         return typestring
+
+
+class APMxfpPrecisionDefinition(PrecisionDefinition):
+    def definition_cpp(self):
+        return (
+            f'nnet::mxfp<{self.exp_bits}, {self.mant_bits}, {self.block_size}, '
+            f'nnet::{self.rounding_mode}>'
+        )
 
 
 class ACIntegerPrecisionDefinition(PrecisionDefinition):
@@ -183,6 +192,7 @@ class APTypeConverter(FPGAPrecisionConverter):
                 StandardFloatPrecisionType: APStandardFloatPrecisionDefinition,
                 ExponentPrecisionType: APIntegerPrecisionDefinition,
                 XnorPrecisionType: APIntegerPrecisionDefinition,
+                MxfpPrecisionType: APMxfpPrecisionDefinition,
             },
             prefix='AP',
         )
@@ -198,6 +208,7 @@ class ACTypeConverter(FPGAPrecisionConverter):
                 StandardFloatPrecisionType: ACStandardFloatPrecisionDefinition,
                 ExponentPrecisionType: ACIntegerPrecisionDefinition,
                 XnorPrecisionType: ACIntegerPrecisionDefinition,
+                MxfpPrecisionType: APMxfpPrecisionDefinition,
             },
             prefix='AC',
         )
