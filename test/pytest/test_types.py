@@ -1,12 +1,18 @@
 import pytest
 
 from hls4ml.backends.fpga.fpga_backend import FPGABackend
-from hls4ml.backends.fpga.fpga_types import ACFixedPrecisionDefinition, APFixedPrecisionDefinition
+from hls4ml.backends.fpga.fpga_types import (
+    ACFixedPrecisionDefinition,
+    APFixedPrecisionDefinition,
+    APMxfpPrecisionDefinition,
+)
 from hls4ml.model.types import (
     ExponentPrecisionType,
     FixedPrecisionType,
     FloatPrecisionType,
     IntegerPrecisionType,
+    MxRoundingMode,
+    MxfpPrecisionType,
     RoundingMode,
     SaturationMode,
     StandardFloatPrecisionType,
@@ -162,6 +168,42 @@ def test_float_cpp_parsing(prec_pair):
     evalprec = FPGABackend.convert_precision_string(prec_str)
     assert isinstance(evalprec, StandardFloatPrecisionType)
     assert evalprec.use_cpp_type == is_cpp and prec_str in str(evalprec)
+
+
+@pytest.mark.parametrize(
+    'prec_tuple',
+    [
+        ('mxfp<4,3,32,RCEIL>', 4, 3, 32, MxRoundingMode.RCEIL, 8),
+        ('mxfp<5,2,16>', 5, 2, 16, MxRoundingMode.RNE, 8),
+    ],
+)
+def test_mxfp_type_parsing(prec_tuple):
+    """Test that convert_precision_string correctly parses mxfp types."""
+    prec_str, exp_bits, mant_bits, block_size, round_mode, width = prec_tuple
+
+    evalprec = FPGABackend.convert_precision_string(prec_str)
+
+    assert isinstance(evalprec, MxfpPrecisionType)
+    assert evalprec.exp_bits == exp_bits
+    assert evalprec.mant_bits == mant_bits
+    assert evalprec.block_size == block_size
+    assert evalprec.rounding_mode == round_mode
+    assert evalprec.width == width
+    assert evalprec.signed is True
+
+
+def test_mxfp_distinct_from_int():
+    """MxfpPrecisionType must not compare equal to IntegerPrecisionType with same width."""
+    mx_type = MxfpPrecisionType(exp_bits=4, mant_bits=3, block_size=32)
+    int_type = IntegerPrecisionType(width=mx_type.width, signed=True)
+    assert mx_type != int_type
+
+
+def test_mxfp_definition_cpp():
+    """Test AP-wrapped mxfp C++ definition string."""
+    mx_type = MxfpPrecisionType(exp_bits=4, mant_bits=3, block_size=32, rounding_mode=MxRoundingMode.RCEIL)
+    mx_type.__class__ = type('APMxfpPrecisionType', (type(mx_type), APMxfpPrecisionDefinition), {})
+    assert mx_type.definition_cpp() == 'nnet::mxfp<4, 3, 32, nnet::RCEIL>'
 
 
 @pytest.mark.parametrize(
